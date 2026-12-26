@@ -7,6 +7,7 @@ from waste_collection_schedule.config_params import street_address
 from waste_collection_schedule.service.ArcGis import (
     ArcGisFeatureParser,
     ArcGisTwoStepFeatureRetriever,
+    WebMapLayer,
 )
 from waste_collection_schedule.transformers import JsonTransformer
 
@@ -17,8 +18,13 @@ from waste_collection_schedule.transformers import JsonTransformer
 
 SERVER = "https://cartes.shawinigan.ca/server/rest/services"
 SECTORS_URL = f"{SERVER}/GMR_Secteurs_de_collecte/FeatureServer/0"
-# The service name carries the calendar year.
-CALENDAR_URL = f"{SERVER}/Hosted/2027calendrier_collectes_normalise/FeatureServer/0"
+# The calendar service name carries the year, so read its URL from the city's
+# public web map, which lists it as its only table.
+CALENDAR = WebMapLayer(
+    "https://cartes.shawinigan.ca/portal/sharing/rest/content/items/"
+    "17e5000ef99240aab1db94d70f00ec17/data",
+    section="tables",
+)
 
 
 def _calendar_where(sector: str, **_: Any) -> str:
@@ -58,7 +64,7 @@ class Source(BaseSource):
     }
 
     retrieve = ArcGisTwoStepFeatureRetriever(
-        CALENDAR_URL,
+        CALENDAR,
         lookup_url=SECTORS_URL,
         schedule_where=_calendar_where,
         id_field="secteur",

@@ -2218,6 +2218,45 @@ class TestArcGisComponents:
             "https://x/Hosted/L_2026/FeatureServer/0/query",
         ]
 
+    def test_two_step_retriever_resolves_web_map_table_per_fetch(self):
+        from waste_collection_schedule.service import ArcGis
+
+        source = MagicMock()
+        source.params = {"address": "1 Main St"}
+        urls = []
+
+        def fake_get(url, params=None, timeout=None):
+            urls.append(url)
+            response = MagicMock()
+            if url.endswith("/data"):
+                response.json.return_value = {
+                    "operationalLayers": [{"url": "https://x/Zones/FeatureServer/0"}],
+                    "tables": [{"url": "https://x/Hosted/2028cal/FeatureServer/0"}],
+                }
+            else:
+                response.json.return_value = {
+                    "features": [{"attributes": {"zone": "A"}}]
+                }
+            return response
+
+        retriever = ArcGis.ArcGisTwoStepFeatureRetriever(
+            ArcGis.WebMapLayer("https://x/items/abc/data", section="tables"),
+            lookup_url="https://x/Zones/FeatureServer/0",
+            schedule_where=lambda zone, **_: f"zone = '{zone}'",
+            id_field="zone",
+        )
+        with (
+            patch.object(ArcGis, "geocode", return_value={"x": 1.0, "y": 2.0}),
+            patch.object(ArcGis.requests, "get", side_effect=fake_get),
+        ):
+            retriever(source)
+
+        assert urls == [
+            "https://x/Zones/FeatureServer/0/query",
+            "https://x/items/abc/data",
+            "https://x/Hosted/2028cal/FeatureServer/0/query",
+        ]
+
     def test_feature_retriever_bad_address_raises_source_argument(self):
         from waste_collection_schedule.exceptions import SourceArgumentNotFound
         from waste_collection_schedule.service import ArcGis

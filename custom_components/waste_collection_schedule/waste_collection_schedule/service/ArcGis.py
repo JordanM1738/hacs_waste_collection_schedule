@@ -380,19 +380,29 @@ class WebMapLayer:
 
     Args:
         item_data_url: the web map item's ``/data`` URL.
-        index: which of the map's ``operationalLayers`` holds the data.
+        index: which entry of ``section`` holds the data.
+        section: the web map list to read, ``operationalLayers`` or ``tables``
+            (a schedule without geometry is published as a table).
         timeout: request timeout in seconds.
     """
 
-    def __init__(self, item_data_url: str, *, index: int = 0, timeout: int = 30):
+    def __init__(
+        self,
+        item_data_url: str,
+        *,
+        index: int = 0,
+        section: str = "operationalLayers",
+        timeout: int = 30,
+    ):
         self.item_data_url = item_data_url
         self.index = index
+        self.section = section
         self.timeout = timeout
 
     def __call__(self) -> str:
         r = requests.get(self.item_data_url, params={"f": "json"}, timeout=self.timeout)
         r.raise_for_status()
-        return str(r.json()["operationalLayers"][self.index]["url"])
+        return str(r.json()[self.section][self.index]["url"])
 
 
 def _find_expression(node: Any, title: str) -> str | None:
@@ -1048,7 +1058,7 @@ class ArcGisTwoStepFeatureRetriever(RetrieverFunc):
 
     def __init__(
         self,
-        feature_url: str,
+        feature_url: LayerUrl,
         *,
         lookup_where: str | Callable[..., str] | None = None,
         schedule_where: Callable[..., str],
@@ -1056,7 +1066,7 @@ class ArcGisTwoStepFeatureRetriever(RetrieverFunc):
         id_field: str = "OBJECTID",
         lookup_fields: str = "*",
         out_fields: str = "*",
-        lookup_url: str | None = None,
+        lookup_url: LayerUrl | None = None,
         timeout: int = 20,
     ):
         self.feature_url = feature_url
@@ -1076,7 +1086,7 @@ class ArcGisTwoStepFeatureRetriever(RetrieverFunc):
             else self.lookup_where
         )
         lookup = feature_query(
-            self.lookup_url,
+            _layer_url(self.lookup_url),
             geometry=_locate(source, self.argument) if where is None else None,
             where=where,
             out_fields=self.lookup_fields,
@@ -1088,7 +1098,7 @@ class ArcGisTwoStepFeatureRetriever(RetrieverFunc):
             raise SourceArgumentNotFound(self.argument, value)
         key = matches[0][self.id_field]
         return feature_query(
-            self.feature_url,
+            _layer_url(self.feature_url),
             where=self.schedule_where(key, **source.params),
             out_fields=self.out_fields,
             timeout=self.timeout,
